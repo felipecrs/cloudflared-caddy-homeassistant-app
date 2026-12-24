@@ -1,0 +1,29 @@
+---
+name: Fork tests
+
+# Kept out of ci.yaml so that upstream's releases merge cleanly.
+# yamllint disable-line rule:truthy
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  caddy-proxy:
+    name: Built-in Caddy proxy
+    runs-on: ubuntu-latest
+    steps:
+      - name: ⤵️ Check out code from GitHub
+        uses: actions/checkout@v7
+      - name: 🚀 Build
+        run: docker build --build-arg BUILD_ARCH=amd64 -t app cloudflared
+      - name: 🚀 Run the proxy test in the image
+        run: |
+          docker run --rm --entrypoint bash -v "$PWD:/work:ro" -w /work app \
+            ./cloudflared/tests/test_caddy_proxy.sh

@@ -9,6 +9,8 @@
 
 # shellcheck source=cloudflared/rootfs/usr/lib/cloudflared-config.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../../../usr/lib/cloudflared-config.sh"
+# shellcheck source=cloudflared/rootfs/usr/lib/caddy-proxy.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../../usr/lib/caddy-proxy.sh"
 
 # jq function shared by the readers of Home Assistant's .storage/http file. It
 # returns the HTTP settings map, or null if there is none: version 1 keeps the
@@ -598,7 +600,8 @@ createConfig() {
         fallback_service="http_status:404"
     fi
 
-    if ! config=$(buildCloudflaredConfig "${fallback_service}"); then
+    if ! config=$(buildCloudflaredConfig "${fallback_service}") ||
+        ! config=$(applyProxyToIngress "${config}"); then
         bashio::exit.nok "Failed to build Cloudflare config."
     fi
 
@@ -735,6 +738,7 @@ main() {
     fi
 
     validateConfigAndSetVars
+    setupBuiltinProxy
 
     waitForDns
 

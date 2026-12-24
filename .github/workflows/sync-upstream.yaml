@@ -1,0 +1,70 @@
+---
+name: Sync upstream
+
+# yamllint disable-line rule:truthy
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+
+jobs:
+  sync:
+    name: Rebase onto the latest upstream release
+    runs-on: ubuntu-latest
+    steps:
+      - name: ⤵️ Check out code from GitHub
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          # The default GITHUB_TOKEN cannot push workflow file updates
+          token: ${{ secrets.SYNC_TOKEN }}
+      - name: 🔄 Rebase onto the latest upstream release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eux
+
+          tag=$(gh release view \
+            -R homeassistant-apps/app-cloudflared --json tagName -q .tagName)
+          git fetch https://github.com/homeassistant-apps/app-cloudflared tag "$tag"
+
+          if git merge-base --is-ancestor "$tag" HEAD; then
+            echo "Already on the latest upstream release."
+            exit 0
+          fi
+
+          git config user.name "GitHub Actions"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Merge and squash back into a single commit on top of the release,
+          # so conflicts only ever need to be resolved once. If the merge
+          # conflicts, this job fails and GitHub sends a failure email;
+          # resolve it locally and run `git push --force-with-lease`.
+          git merge --no-edit "$tag"
+          git reset --soft "$tag"
+
+          # Keep the app version pinned to the upstream release + Caddy.
+          caddy=$(sed -n 's/^COPY --from=caddy:\([0-9.]*\) .*/\1/p' \
+            cloudflared/Dockerfile)
+          sed -i "s/^version: .*/version: ${tag#v}-caddy.$caddy/" \
+            cloudflared/config.yaml
+
+          git commit -am "Rebase Cloudflared Caddy onto $tag"
+
+          # Verify before going live.
+          for test in config_and_set_vars run_parameters healthcheck; do
+            bash "./cloudflared/tests/test_$test.sh"
+          done
+          docker build --build-arg BUILD_ARCH=amd64 -t app cloudflared
+          for test in startup_logging caddy_proxy; do
+            docker run --rm --entrypoint bash -v "$PWD:/work:ro" -w /work app \
+              "./cloudflared/tests/test_$test.sh"
+          done
+
+          git push --force-with-lease

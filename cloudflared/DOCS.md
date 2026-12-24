@@ -1,4 +1,4 @@
-# Home Assistant App : Cloudflared
+# Home Assistant App: Cloudflared Caddy
 
 Cloudflared connects your Home Assistant Instance via a secure tunnel to a domain
 or subdomain at Cloudflare. This allows you to expose your Home Assistant
@@ -92,6 +92,7 @@ options are ignored.
 - [`tunnel_name`](#option-tunnel_name)
 - [`catch_all_service`](#option-catch_all_service)
 - [`nginx_proxy_manager`](#option-nginx_proxy_manager)
+- [`use_builtin_proxy`](#option-use_builtin_proxy)
 - [`tunnel_token`](#option-tunnel_token)
 - [`post_quantum`](#option-post_quantum)
 - [`run_parameters`](#option-run_parameters)
@@ -192,6 +193,11 @@ chunked transfer encoding. This is useful if you are running a WSGI server,
 like Proxmox for example. Visit [Cloudflare Docs][disablechunkedencoding] for
 further information.
 
+You can also add `internalOnly: true` to a hostname to refuse requests for it
+from Cloudflare with a 403 Forbidden. With `use_builtin_proxy` enabled, it stays
+reachable from your local network. Without the proxy, or for a service that
+isn't HTTP or HTTPS, no DNS entry is created for it.
+
 Please find below an example entry for three additional hosts:
 
 ```yaml
@@ -281,6 +287,74 @@ in Cloudflare by adding a CNAME record with `*` as name.
 
 Finally, you have to set-up your proxy hosts in Nginx Proxy Manager and forward
 them to wherever you like.
+
+### Option: `use_builtin_proxy`
+
+If enabled, the connection to Home Assistant and additional hosts will be made
+through the built-in Caddy proxy. This allows a unified access to Home
+Assistant and additional hosts even within your local network.
+
+**Note**: _This option is disabled by default, and it is ignored when
+`tunnel_token` is set._
+
+The proxy handles HTTP and HTTPS services only. Services with another scheme,
+such as `ssh://`, `tcp://`, `rdp://` or `smb://`, go from Cloudflare straight
+to the service, and the proxy doesn't serve them on your local network.
+
+Here is how you can leverage the built-in Caddy proxy for local access:
+
+1. These additional ports need to be exposed through the app's
+   _Configuration_ page > _Network_:
+   - `80/tcp` for HTTP access
+   - `443/tcp` for HTTPS access (this will also enable automatic HTTPS
+     certificates and HTTP to HTTPS redirection)
+   - `443/udp` for HTTP/3 QUIC access
+
+   To expose them, click _Show disabled ports_ and repeat their port numbers in
+   each of them:
+   - `80` for the `80/tcp` port
+   - `443` for the `443/tcp` port
+   - `443` for the `443/udp` port
+
+1. Set your local DNS server to resolve the `external_hostname` and any
+   `hostname` of `additional_hosts` to the local IP of your Home Assistant
+   instance.
+
+   Example: set `ha.example.com` and `router.example.com` to resolve to
+   `192.168.1.10`.
+
+   If you are using OpenWRT, you can do it from _Network_ > _DHCP and DNS_ >
+   _DNS Records_ > _Hostnames_.
+
+   If you are using AdGuard Home, you can do it from _Filters_ > _DNS rewrites_.
+
+   If you are using some other DNS server, please refer to its documentation.
+
+1. Confirm that the `external_hostname` and any `hostname` of `additional_hosts`
+   are resolving to the local IP of your Home Assistant.
+
+   Example: run `nslookup ha.example.com` and `nslookup router.example.com` in
+   your terminal and check that the output shows the local IP of your Home
+   Assistant instance, and not Cloudflare's IP addresses.
+
+1. Access your Home Assistant instance via the `external_hostname` or access
+   your additional hosts via their `hostname`s defined in `additional_hosts` in
+   your browser.
+
+   Example: `https://ha.example.com/` or `https://router.example.com/`.
+
+   And confirm everything works as expected.
+
+1. Optionally, you can set `additional_hosts` entries with `internalOnly: true`
+   to only allow access to them from within your local network. When such
+   service is accessed from Cloudflare, it will return a _403 Forbidden_. Don't
+   forget to set the DNS entries for these hosts too.
+
+Congratulations! You are now using the built-in proxy to access your Home
+Assistant instance and additional hosts locally, through a unified URL without
+having to swap between internal and external URLs. Also, you saved a lot of
+time by not having to set up a reverse proxy like Nginx Proxy Manager yourself,
+including handling the HTTPS certificates and HTTP to HTTPS redirection.
 
 ### Option: `post_quantum`
 
@@ -430,6 +504,10 @@ Home Assistant limits these restarts. If the app keeps stopping right after it
 starts, Home Assistant gives up and the app stays stopped until you start it
 again. Restarts because of the health check do not reach this limit, because
 the timeouts above keep them several minutes apart.
+
+Keep the watchdog off if you rely on [`use_builtin_proxy`](#option-use_builtin_proxy)
+for local access. A restart during an internet outage also stops the local
+proxy, because the app waits for DNS before it starts Caddy.
 
 ## App Wiki
 

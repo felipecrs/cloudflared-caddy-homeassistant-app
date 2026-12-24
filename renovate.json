@@ -1,0 +1,44 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "forkProcessing": "enabled",
+  "dependencyDashboard": {
+    "enabled": true
+  },
+  "labels": ["dependencies", "no-stale"],
+  "commitMessagePrefix": "⬆️",
+  "commitMessageTopic": "{{depName}}",
+  "packageRules": [
+    {
+      "description": "cloudflared, the base image and the upstream workflows are updated by the sync-upstream rebase, not by Renovate.",
+      "matchPackageNames": ["*"],
+      "enabled": false
+    },
+    {
+      "description": "Caddy: the image the Dockerfile copies it from, and the app version suffix.",
+      "matchPackageNames": ["caddy"],
+      "enabled": true,
+      "groupName": "caddy",
+      "automerge": true
+    },
+    {
+      "description": "The sync and fork-tests workflows are fork-only, so the upstream rebase never updates their actions.",
+      "matchFileNames": [
+        ".github/workflows/sync-upstream\\.yaml",
+        ".github/workflows/fork-tests\\.yaml"
+      ],
+      "enabled": true,
+      "automerge": true
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^cloudflared\\/config\\.yaml$/"],
+      "matchStrings": [
+        "version: \\S+-caddy\\.(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "caddy",
+      "datasourceTemplate": "docker"
+    }
+  ]
+}
