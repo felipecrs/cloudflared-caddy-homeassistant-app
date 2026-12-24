@@ -138,7 +138,7 @@ check_proxy_on() {
     assert_eq 1 "$(grep -cx '127.0.0.1 caddy.localhost' /etc/hosts)" "hosts entry"
     assert_eq "http_status:404" "$(jq -r '.ingress[-1].service' /tmp/config.json)" "catch-all route"
     local caddy=https://caddy.localhost
-    assert_eq "internal.example.com.=http_status:403 vault.example.com.=http_status:403 vault.example.com=http_status:403 ha.example.com=${caddy} public.example.com=${caddy} internal.example.com=${caddy} ssh.example.com=ssh://nas:22 ws.example.com=ws://nas:80" \
+    assert_eq "ha.example.com=${caddy} public.example.com=${caddy} internal.example.com=${caddy} ssh.example.com=ssh://nas:22 ws.example.com=ws://nas:80 internal.example.com.=http_status:403 vault.example.com.=http_status:403 vault.example.com=http_status:403" \
         "$(routes)" "tunnel routes"
     assert_eq '[{"caPool":"/data/caddy/pki/authorities/local/root.crt","http2Origin":true}]' \
         "$(jq -c '[.ingress[] | select(.service == "https://caddy.localhost") | .originRequest] | unique' /tmp/config.json)" "Caddy routes"
@@ -148,7 +148,7 @@ check_proxy_on() {
 check_proxy_off() {
     prepare "{${HOSTS},\"catch_all_service\":\"http://catch-all\"}"
 
-    assert_eq "internal.example.com.=http_status:403 internal.example.com=http_status:403 vault.example.com.=http_status:403 vault.example.com=http_status:403 ha.example.com=http://homeassistant:8123 public.example.com=${BACKEND} ssh.example.com=ssh://nas:22 ws.example.com=ws://nas:80" \
+    assert_eq "ha.example.com=http://homeassistant:8123 public.example.com=${BACKEND} ssh.example.com=ssh://nas:22 ws.example.com=ws://nas:80 internal.example.com.=http_status:403 internal.example.com=http_status:403 vault.example.com.=http_status:403 vault.example.com=http_status:403" \
         "$(routes)" "tunnel routes"
     assert_eq "ha.example.com public.example.com ssh.example.com ws.example.com" "$(xargs </tmp/dns)" "DNS entries"
     # A DNS record left from when the proxy was on must not reach the catch-all

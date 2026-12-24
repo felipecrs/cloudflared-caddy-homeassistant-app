@@ -68,6 +68,8 @@ setupBuiltinProxy() {
         fi
         hostname=$(jq -r '.hostname' <<<"${host}")
         # cloudflared matches hostnames literally, and "name." would skip its rule
+        # TODO: drop the "name." entry once https://github.com/cloudflare/cloudflared/pull/1853
+        # is merged, released and in this app's cloudflared
         blocked_hostnames+=("${hostname}.")
         if [[ "${use_builtin_proxy}" == "true" ]] &&
             jq -e --arg not_http "${NOT_HTTP}" '.service | test($not_http; "i") | not' <<<"${host}" >/dev/null; then
@@ -103,8 +105,9 @@ applyProxyToIngress() {
                 | .originRequest |= (del(.noTLSVerify) + {caPool: $ca, http2Origin: true})
               else . end
         )
-        # First, so that neither the catch-all nor a wildcard gets their requests:
-        # their DNS records may still point at the tunnel
-        | .ingress |= ($ARGS.positional | map({hostname: ., service: "http_status:403"})) + .' \
+        # Before the catch-all, as their DNS records may still point at the tunnel,
+        # and after the real rules: a cloudflared that ignores the trailing dot
+        # would otherwise give the requests for "name" to the "name." rule
+        | .ingress |= .[:-1] + ($ARGS.positional | map({hostname: ., service: "http_status:403"})) + .[-1:]' \
         --args "${blocked_hostnames[@]}" <<<"$1"
 }
