@@ -50,17 +50,25 @@ cloudflared() {
     case " $* " in
     *" ingress validate "*) command cloudflared "$@" ;;
     *" list --output=json "*) printf '[{"name":"homeassistant"}]\n' ;;
-    *" route dns "*) printf '%s\n' "${*: -1}" >>/tmp/dns ;;
+    *" route dns "*)
+        printf '%s\n' "${*: -1}" >>/tmp/dns
+        [[ ! -f /dev/shm/start-caddy ]] || touch /tmp/caddy-before-dns
+        ;;
     *) fail "Unexpected cloudflared invocation" ;;
     esac
 }
 
-getent() { :; }
+# With OFFLINE set, DNS fails until the first wait
+getent() { [[ -z "${OFFLINE:-}" || -f /tmp/online ]]; }
+sleep() {
+    [[ ! -f /dev/shm/start-caddy ]] || touch /tmp/caddy-while-offline
+    touch /tmp/online
+}
 
 prepare() {
     local status
     TEST_OPTIONS="$1"
-    rm -rf -- "${CACHE_DIR:?}"/* /tmp/config.json /tmp/dns
+    rm -rf -- "${CACHE_DIR:?}"/* /tmp/config.json /tmp/dns /tmp/online /tmp/caddy-* /dev/shm/start-caddy
     set +e
     (
         set -e
@@ -136,10 +144,6 @@ check_proxy_on() {
     bash "${ROOT_DIR}/rootfs/etc/s6-overlay/s6-rc.d/caddy/check_readiness.sh" || fail "Caddy readiness check"
     # cloudflared, unlike curl, needs this entry to find Caddy
     assert_eq 1 "$(grep -cx '127.0.0.1 caddy.localhost' /etc/hosts)" "hosts entry"
-    # Without this, the caddyfile service never lets Caddy start
-    [[ -f /dev/shm/caddyfile-ready ]] || fail "Caddyfile marker not written"
-    grep -q -- '-f /dev/shm/caddyfile-ready' "${ROOT_DIR}/rootfs/etc/s6-overlay/s6-rc.d/caddyfile/up" ||
-        fail "caddyfile service does not wait for the marker"
     assert_eq "http_status:404" "$(jq -r '.ingress[-1].service' /tmp/config.json)" "catch-all route"
     local caddy=https://caddy.localhost
     assert_eq "ha.example.com=${caddy} public.example.com=${caddy} internal.example.com=${caddy} ssh.example.com=ssh://nas:22 ws.example.com=ws://nas:80 internal.example.com.=http_status:403 vault.example.com.=http_status:403 vault.example.com=http_status:403" \
@@ -147,6 +151,36 @@ check_proxy_on() {
     assert_eq '[{"caPool":"/data/caddy/pki/authorities/local/root.crt","http2Origin":true}]' \
         "$(jq -c '[.ingress[] | select(.service == "https://caddy.localhost") | .originRequest] | unique' /tmp/config.json)" "Caddy routes"
     assert_eq "ha.example.com public.example.com internal.example.com ssh.example.com ws.example.com" "$(xargs </tmp/dns)" "DNS entries"
+}
+
+# The gate that the caddy-wait service runs, with a time limit
+caddy_wait() {
+    local script status=0
+    script="$(sed -n 's|^/bin/sh -c "\(.*\)"$|\1|p' "${ROOT_DIR}/rootfs/etc/s6-overlay/s6-rc.d/caddy-wait/up")"
+    command timeout 3 sh -c "${script}" || status=$?
+    echo "${status}"
+}
+
+check_caddy_start() {
+    local services="${ROOT_DIR}/rootfs/etc/s6-overlay/s6-rc.d"
+    [[ -e "${services}/caddy/dependencies.d/caddy-wait" && ! -e "${services}/caddy/dependencies.d/prepare" ]] ||
+        fail "Caddy must wait for caddy-wait, not for all of prepare"
+
+    prepare "{${HOSTS},\"use_builtin_proxy\":true}"
+    [[ ! -f /tmp/caddy-before-dns ]] || fail "online, Caddy was allowed before the DNS entries existed"
+    assert_eq 0 "$(caddy_wait)" "caddy-wait after prepare"
+
+    OFFLINE=1 prepare "{${HOSTS},\"use_builtin_proxy\":true}"
+    [[ -f /tmp/caddy-while-offline ]] || fail "offline, Caddy was not allowed during the DNS wait"
+
+    # A rejected config, run the way the service runs it
+    rm -f /dev/shm/start-caddy /dev/shm/prepare-exited
+    (
+        export TEST_OPTIONS='{"external_hostname":"NOT A HOSTNAME","use_builtin_proxy":true}'
+        export -f curl
+        ! bashio "${services}/prepare/run.sh"
+    ) >/tmp/rejected.log 2>&1 || fail "a rejected config did not fail prepare"
+    assert_eq 1 "$(caddy_wait)" "caddy-wait after prepare failed"
 }
 
 check_proxy_off() {
@@ -174,4 +208,5 @@ cp "${ROOT_DIR}/rootfs/etc/caddy/Caddyfile.gtpl" /etc/caddy/Caddyfile.gtpl
 
 run_test "with the proxy, internal hosts are blocked from Cloudflare only" check_proxy_on
 run_test "without the proxy, internal hosts are not exposed" check_proxy_off
+run_test "Caddy starts with prepare, or during the wait for DNS" check_caddy_start
 finish_tests

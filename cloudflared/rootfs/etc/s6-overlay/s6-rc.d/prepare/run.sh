@@ -376,6 +376,9 @@ waitForDns() {
             next_warning=$((SECONDS + 60))
         fi
         waited=true
+        # The local proxy does not need the internet. shortcut: a host with no stored
+        # certificate gets one at Caddy's next retry after DNS returns, not at once
+        touch /dev/shm/start-caddy
         sleep 5
     done
 
@@ -760,10 +763,12 @@ main() {
     createDNS
 
     bashio::log.info "Finished setting up the Cloudflare Tunnel"
+    # Only now, so that Caddy asks for certificates once the DNS entries exist
+    touch /dev/shm/start-caddy
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
-    # Ends the caddyfile service's wait if prepare stops before writing the Caddyfile
+    # Ends the caddy-wait service if prepare stops before allowing Caddy to start
     trap 'touch /dev/shm/prepare-exited' EXIT
     main "$@"
 fi
