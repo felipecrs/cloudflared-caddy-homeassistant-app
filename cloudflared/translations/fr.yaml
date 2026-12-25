@@ -56,7 +56,7 @@ configuration:
       recommandé de stocker le jeton dans les secrets Home Assistant et d'y
       faire référence avec `!secret cloudflared_tunnel_token`.
 network:
-  36500/tcp: Interface Web des Métriques
+  36500/tcp: Interface web des métriques (36500/tcp)
   80/tcp: Interface HTTP du Proxy Caddy Intégré
   443/tcp: Interface HTTPS du Proxy Caddy Intégré
   443/udp: Interface HTTP/3 QUIC du Proxy Caddy Intégré

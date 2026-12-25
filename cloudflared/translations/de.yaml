@@ -56,7 +56,7 @@ configuration:
       das Token in den Home-Assistant-Secrets und verweise mit
       `!secret cloudflared_tunnel_token` darauf.
 network:
-  36500/tcp: Metriken-Web-Interface
+  36500/tcp: Web-Interface für Metriken (36500/tcp)
   80/tcp: Eingebaute Caddy-Proxy-HTTP-Schnittstelle
   443/tcp: Eingebaute Caddy-Proxy-HTTPS-Schnittstelle
   443/udp: Eingebaute Caddy-Proxy-HTTP/3-QUIC-Schnittstelle

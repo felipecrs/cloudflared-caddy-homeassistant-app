@@ -56,7 +56,7 @@ configuration:
       dziennika nadal obowiązują. Zalecane: przechowuj token w sekretach Home
       Assistant i odwołuj się do niego przez `!secret cloudflared_tunnel_token`.
 network:
-  36500/tcp: Interfejs Web Metryk
+  36500/tcp: Metrics Web Interface (36500/tcp)
   80/tcp: Interfejs HTTP Wbudowanego Proxy Caddy
   443/tcp: Interfejs HTTPS Wbudowanego Proxy Caddy
   443/udp: Interfejs HTTP/3 QUIC Wbudowanego Proxy Caddy

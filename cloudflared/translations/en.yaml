@@ -55,7 +55,7 @@ configuration:
       still apply. Recommended: store the token in Home Assistant secrets and
       reference it as `!secret cloudflared_tunnel_token`.
 network:
-  36500/tcp: Metrics Web Interface
+  36500/tcp: Metrics Web Interface (36500/tcp)
   80/tcp: Built-in Caddy Proxy HTTP Interface
   443/tcp: Built-in Caddy Proxy HTTPS Interface
   443/udp: Built-in Caddy Proxy HTTP/3 QUIC Interface
