@@ -1,0 +1,4 @@
+# Caddy starts once prepare has written its config, without waiting for the rest
+# of prepare: it waits for DNS, and the local proxy must work without internet.
+# Fails if prepare ends without writing it, so that the app still exits.
+/bin/sh -c "until [ -f /dev/shm/caddyfile-ready ] || [ -f /dev/shm/prepare-exited ]; do sleep 1; done; [ -f /dev/shm/caddyfile-ready ]"

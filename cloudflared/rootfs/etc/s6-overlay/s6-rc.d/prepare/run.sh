@@ -763,5 +763,7 @@ main() {
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    # Ends the caddyfile service's wait if prepare stops before writing the Caddyfile
+    trap 'touch /dev/shm/prepare-exited' EXIT
     main "$@"
 fi

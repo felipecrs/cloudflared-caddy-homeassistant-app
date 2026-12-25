@@ -45,6 +45,8 @@ configureCaddy() {
 
     bashio::log.info "Adding host entry for communication between Cloudflared and Caddy..."
     echo "127.0.0.1 caddy.localhost" >>/etc/hosts
+    # Lets the caddyfile service, and then Caddy, start
+    touch /dev/shm/caddyfile-ready
 }
 
 # ------------------------------------------------------------------------------

@@ -316,6 +316,9 @@ Here is how you can leverage the built-in Caddy proxy for local access:
    - `443` for the `443/tcp` port
    - `443` for the `443/udp` port
 
+   The certificates are validated through your tunnel, so Cloudflare Access or
+   security rules must not block `/.well-known/acme-challenge/`.
+
 1. Set your local DNS server to resolve the `external_hostname` and any
    `hostname` of `additional_hosts` to the local IP of your Home Assistant
    instance.
@@ -329,6 +332,32 @@ Here is how you can leverage the built-in Caddy proxy for local access:
    If you are using AdGuard Home, you can do it from _Filters_ > _DNS rewrites_.
 
    If you are using some other DNS server, please refer to its documentation.
+
+1. Override the `HTTPS` DNS record of each of these hostnames too. Cloudflare
+   publishes one that carries its own IP addresses and, on many domains, its
+   [Encrypted Client Hello][ech] key. If your DNS server passes it through,
+   browsers can fail on your local network with
+   `ERR_ECH_FALLBACK_CERTIFICATE_INVALID`.
+
+   With the [OpenWrt integration][ha-openwrt] 2.6.2 or later and OpenWrt 24.10
+   or later, you can set it from Home Assistant, in the DNS tab of the
+   integration's panel or with the `openwrt.set_dns_record` action:
+
+   ```yaml
+   action: openwrt.set_dns_record
+   data:
+     config_entry_id: YOUR_ROUTER # pick your router in the UI
+     type: HTTPS
+     name: ha.example.com
+     alpn:
+       - h2
+       - h3
+     ipv4hint:
+       - 192.168.1.10
+   ```
+
+   The same action with `type: A` and `address: 192.168.1.10` adds the record of
+   the previous step.
 
 1. Confirm that the `external_hostname` and any `hostname` of `additional_hosts`
    are resolving to the local IP of your Home Assistant.
@@ -505,9 +534,9 @@ starts, Home Assistant gives up and the app stays stopped until you start it
 again. Restarts because of the health check do not reach this limit, because
 the timeouts above keep them several minutes apart.
 
-Keep the watchdog off if you rely on [`use_builtin_proxy`](#option-use_builtin_proxy)
-for local access. A restart during an internet outage also stops the local
-proxy, because the app waits for DNS before it starts Caddy.
+With [`use_builtin_proxy`](#option-use_builtin_proxy), the watchdog also
+interrupts local access: during an internet outage, the local proxy is down
+while each of its restarts lasts.
 
 ## App Wiki
 
@@ -538,5 +567,7 @@ This app is licensed under the [MIT License][license].
 [tobias]: https://github.com/homeassistant-apps
 [troubleshooting]: https://github.com/homeassistant-apps/app-cloudflared/wiki/Troubleshooting
 [disablechunkedencoding]: https://developers.cloudflare.com/cloudflare-one/connections/connect-apps/configuration/configuration-file/ingress#disablechunkedencoding
+[ech]: https://developers.cloudflare.com/ssl/edge-certificates/ech/
+[ha-openwrt]: https://github.com/FaserF/ha-openwrt
 [create-remote-managed-tunnel]: https://developers.cloudflare.com/cloudflare-one/connections/connect-apps/install-and-setup/tunnel-guide/#1-create-a-tunnel
 [license]: https://github.com/homeassistant-apps/app-cloudflared/blob/main/LICENSE.md

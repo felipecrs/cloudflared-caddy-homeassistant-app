@@ -136,6 +136,10 @@ check_proxy_on() {
     bash "${ROOT_DIR}/rootfs/etc/s6-overlay/s6-rc.d/caddy/check_readiness.sh" || fail "Caddy readiness check"
     # cloudflared, unlike curl, needs this entry to find Caddy
     assert_eq 1 "$(grep -cx '127.0.0.1 caddy.localhost' /etc/hosts)" "hosts entry"
+    # Without this, the caddyfile service never lets Caddy start
+    [[ -f /dev/shm/caddyfile-ready ]] || fail "Caddyfile marker not written"
+    grep -q -- '-f /dev/shm/caddyfile-ready' "${ROOT_DIR}/rootfs/etc/s6-overlay/s6-rc.d/caddyfile/up" ||
+        fail "caddyfile service does not wait for the marker"
     assert_eq "http_status:404" "$(jq -r '.ingress[-1].service' /tmp/config.json)" "catch-all route"
     local caddy=https://caddy.localhost
     assert_eq "ha.example.com=${caddy} public.example.com=${caddy} internal.example.com=${caddy} ssh.example.com=ssh://nas:22 ws.example.com=ws://nas:80 internal.example.com.=http_status:403 vault.example.com.=http_status:403 vault.example.com=http_status:403" \
